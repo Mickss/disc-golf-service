@@ -22,19 +22,45 @@ absorbed step by step after a working baseline. Backend target is Java 25, stayi
 
 ## Next steps
 1. DONE: 5 repos cloned side by side.
-2. `compose.yaml` in disc-golf-service: MariaDB 11.4 + 4 services + UI, current code unchanged, built in Docker (D5, D6).
-   Goal: all apps open in the browser. Expected problems are listed under Known issues.
+2. DONE: `compose.yaml` in disc-golf-service: MariaDB 11.8 + 4 services + UI (D5-D9). All 6 containers run. The local
+   schema comes from a prod snapshot (D9), test data from `02-seed.sql` (D10). Verified 2026-12-03: events in every
+   status, admin login with admin UI (users, export/import, edit/delete, add). Not yet tested: sign-up and password
+   reset (mail uses a placeholder key, so no real emails).
 3. `.devcontainer/` on top of the same compose file.
 4. Smoke tests (Testcontainers) for the existing endpoints.
 5. Simplify the backend incrementally (mail -> gateway -> auth).
 6. CI (GitHub Actions), cheap dev/test environment, DB backups, VPS upgrade and deployment.
 
+## Ideas to discuss later
+- Production monitoring and log access (idea from Tomasz, 2026-12-03). Today, diagnosing prod means ssh to the VPS
+  and reading logs by hand; the Excel export bug was seen on prod but was only diagnosed locally. Goal: browse and
+  search logs from all services in one place, plus metrics and alerts (errors, 5xx, service down). Candidate: Grafana
+  stack (Loki for logs, Prometheus for metrics via Spring Boot Actuator/Micrometer), self-hosted or Grafana Cloud free
+  tier. To decide: hosting vs VPS resources, retention, who gets access, no personal data or tokens in logs.
+  Fits after the backups/VPS upgrade step.
+
 ## Known issues (non-security)
-- The Flyway migrations don't match the code: `events.tournamentDateStart/End` and `user_event.active` are missing, and
-  `user_event.event_id` is INT while `events.id` is CHAR(36). Compare with the prod schema before any prod change.
-- disc-golf-service `UserService` calls auth on the hard-coded `localhost:25003`, but auth runs on 24003.
-- Backend services call each other on `localhost:<port>`. In compose each runs in its own container, so they need
-  configurable hosts (env vars) or host networking.
+- The Flyway migrations V01-V06 don't reproduce prod (compared 2026-12-03 with `SHOW CREATE TABLE` and prod's
+  `flyway_schema_history`, MariaDB 11.8). The code matches prod; the migrations don't. Worked around locally (D9).
+  - `events.id` is `INT AUTO_INCREMENT` on prod (the code INSERTs without an id), but V01 creates `CHAR(36)`, so V04's
+    FK fails on an empty DB.
+  - `events` on prod has `tournamentDateStart/End` and no `tournamentDate`; V01 has only `tournamentDate`.
+  - `events.capacity` is `VARCHAR(255)` on prod, V03 says `INT` (a no-op on prod because of `IF NOT EXISTS`).
+  - `users`, `user_event` and `password_reset_tokens` match V02, V04 and V06. Prod also has `events_backup` (manual, unused
+    by code), intentionally left out of the local snapshot.
+  - Prod's history has V01-V06 with the same checksums as the files (V01 -1221001781, V02 -842185533, V03 87479395,
+    V04 -1400793877, V05 483853263, V06 2097262826), so editing them breaks prod's Flyway validation.
+  - `user_event.active` doesn't exist anywhere; the only code using it (`deactivateUserEvents`) is never called.
+  - Flyway (Spring Boot 3.4.4) warns that MariaDB 11.8 is newer than it has been tested with (max 11.2). Works.
+- `axion-auth-service` also needs `EMAIL_SERVICE_URL` and `FRONTEND_URL`; compose supplies local values.
+- Fixed for compose (D8): hard-coded `localhost` hosts between services (incl. the gateway's session check in
+  `UserSession`) and the wrong auth port (25003 -> 24003).
+- The login cookie has no explicit `SameSite` (browser default `Lax`), so the UI and API must use the same host name
+  (`localhost` vs `127.0.0.1` counts as cross-site). Compose takes `VITE_API_URL` to match; see README.
+- `EventReminderScheduler` ignores `events.reminder_enabled`: it sends whenever `reminder_datetime` has passed.
+- Fixed 2026-12-03: export to Excel failed (NPE) for any event without `capacity`; prod had the same bug (confirmed by
+  Tomasz, export failures seen on prod). Covered by `DiscGolfDataServiceTest`.
+- The UI sends Google Analytics (prod property) from local dev too, mixing local traffic into prod statistics.
 - No tests: 1 test in disc-golf-service, 0 in auth, gateway and mail.
 
 ## Ways of working (onboarding)

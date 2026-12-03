@@ -48,3 +48,51 @@ Format: **Decision**, **Why**, **Consequences / follow-ups**.
   alone covers working mode B (tester, no IDE) and finds the runtime problems (DB, ports, config) early.
 - **Consequences:** No JDK, Node or .NET needed on the WSL host: services build in multi-stage Dockerfiles. The Windows
   browser reaches the containers through WSL2 localhost forwarding (interop=false doesn't block that direction).
+
+## 2026-12-03 D7: Keep local compose isolated from shared and production databases
+- **Decision:** Compose always starts its own MariaDB and does not activate Spring `dev`/`prod` profiles.
+- **Why:** The dev profile points to a shared remote DB and Flyway is enabled; starting the app could change that DB.
+  The local DB is disposable and makes migration failures visible without affecting other environments.
+- **Consequences:** The local schema starts empty. The mail service uses a placeholder Brevo key and cannot send email
+  unless a developer explicitly supplies a development key in the untracked `.env`.
+
+## 2026-12-03 D8: Configure inter-service hosts for Docker DNS
+- **Decision:** Compose passes internal service hostnames; the gateway supports per-service `*_HOST` environment
+  overrides, and disc-golf-service gets its auth URL from `AUTH_SERVICE_URL`.
+- **Why:** `localhost` inside a container refers to that container, not sibling services. Host networking would be
+  less portable and is unnecessary.
+- **Consequences:** Existing defaults remain `localhost` for native runs. The auth URL default is corrected to port
+  24003. The auth request token is no longer written to the application log. Compose sets a development-only
+  `DEV_UI_ORIGIN` so the integrated browser's `127.0.0.1` origin works without changing normal CORS configuration.
+
+## 2026-12-03 D9: Build the local DB from a prod schema snapshot, not from V01-V06
+- **Context:** Prod's `flyway_schema_history` has V01-V06 applied with exactly the checksums of the current files, but
+  the files don't reproduce prod: V01 creates `events.id CHAR(36)` (prod: `INT AUTO_INCREMENT`, which the code relies
+  on) and `tournamentDate` (prod: `tournamentDateStart/End`); V03 declares `capacity INT` (prod: `VARCHAR`). On an
+  empty DB, V04 fails on its FK. The prod tables were most likely created by hand before Flyway was added.
+- **Decision:** Leave V01-V06 and prod untouched. Local MariaDB runs `docker/mariadb/init/01-prod-schema.sql` on
+  first start: prod's DDL (events, users, user_event, password_reset_tokens) plus `flyway_schema_history` rows for
+  V01-V06 with prod's checksums. Flyway validates them and applies only V07+. Local MariaDB is 11.8, same as prod.
+- **Why:** Editing an applied migration changes its checksum and prod would fail Flyway validation on next deploy.
+  A new V07 can't help a fresh DB because V04 fails first. Fixing V01/V03 plus repairing prod's checksums is cleaner,
+  but needs a write on prod, which has no backups yet.
+- **Consequences:** New schema changes go into new migrations (V07+) as usual; never edit the snapshot for them.
+  The snapshot is the app schema, not a full copy of prod: `events_backup` (a manual copy on prod) is intentionally
+  omitted because no code or migration references it and its DDL was not captured. Future Testcontainers tests must
+  load the same snapshot.
+  Revisit (fix V01/V03 + `flyway repair` on prod) once prod has backups.
+
+## 2026-12-03 D10: Local test data is fake, committed, and loaded by a script (no prod data)
+- **Context:** The local stack needs data to be usable: events in every registration status and accounts for each
+  role. Options were a prod export, scraping the public prod API, generated data, or an in-app "generate" button.
+- **Decision:** `docker/mariadb/init/02-seed.sql` holds fake data (users `@example.test`, events with dates relative
+  to today, registrations). MariaDB loads it automatically on a fresh volume (after the schema snapshot), and
+  `scripts/seed-local.sh` wipes and reloads it in the running local container. Accounts: `admin@example.test` /
+  `admin123` (ADMIN), `player1..3@example.test` / `player123` (PLAYER), stored as jBCrypt `$2a$` hashes.
+- **Why:** A prod export holds personal data (real emails, password hashes): it must not go to a public repo and
+  shouldn't be on dev machines (GDPR). Public prod events go stale and give no accounts. An in-app button or a seed
+  migration would ship in the prod build (one misconfiguration from wiping or polluting prod). Fake data committed
+  as SQL is reviewable, reproducible, and identical for every developer.
+- **Consequences:** Test data changes go into `02-seed.sql`, never into migrations. The script only reaches the
+  compose `mariadb` container, with that container's own credentials. Future Testcontainers tests can reuse the file.
+  The local passwords are public by design and must never be used anywhere else.
