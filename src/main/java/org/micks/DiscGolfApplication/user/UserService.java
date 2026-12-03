@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -16,6 +17,8 @@ public class UserService {
 
     private final OkHttpClient httpClient = new OkHttpClient();
 
+    @Value("${auth.service.url:http://localhost:24003/users/logged-in}")
+    private String authServiceUrl;
 
     public boolean isUserAdmin(String token) {
         return checkUserRole(token);
@@ -27,9 +30,7 @@ public class UserService {
     }
 
     public UserDTO getLoggedInUser(String authorizationHeader) {
-        String authServiceUrl = "http://localhost:25003/users/logged-in";
-
-        log.info("Sending request to auth service with token: " + authorizationHeader);
+        log.info("Sending request to auth service");
 
         Request request = new Request.Builder()
                 .url(authServiceUrl)
