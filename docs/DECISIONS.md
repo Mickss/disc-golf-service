@@ -106,3 +106,18 @@ Format: **Decision**, **Why**, **Consequences / follow-ups**.
   OS-agnostic. Docker Desktop is the quickest path for someone who only wants to click around.
 - **Consequences:** Changes to ports, accounts or the run commands must update the guide too. Once the Dev Container
   exists, the guide gets a section for it.
+
+## 2026-12-04 D12: CI with GitHub Actions and versioned GitHub releases; deployment stays manual for now
+- **Context:** Releases were built on a laptop and copied to the VPS with WinSCP, without versions (old jars renamed
+  `-old`). The VPS belongs to a friend, so changes there must be careful and visible.
+- **Decision:** Each of the 5 repos has `.github/workflows/ci.yml`: build and tests on every PR and push to
+  master/main; a `vX.Y.Z` tag also creates a GitHub release with a versioned file (`<repo>-X.Y.Z.jar`, or `.zip` for
+  mail and UI) and `SHA256SUMS`. Repos are versioned separately, all starting at v1.0.0. Only the release job can
+  write to the repo; CI holds no server credentials. Tomasz deploys by hand from the release; the assistant has no
+  server access and asks before every commit, push and tag.
+- **Why:** Reproducible builds from a known commit, a version in every file name, and an easy rollback (the previous
+  release stays downloadable), with zero risk to the server. Automatic deployment can come later, once the manual
+  process with systemd and `deploy.sh` is boring.
+- **Consequences:** A tag must point at a commit that already contains the workflow. The jar's internal version is
+  still `0.0.1-SNAPSHOT`; only the release file name carries the version. JDK 21 in CI matches the server. The
+  gateway's older `maven-publish.yml` (snapshot to GitHub Packages) is left as is.
