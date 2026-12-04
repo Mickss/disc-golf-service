@@ -1,0 +1,67 @@
+# Builds and tests every PR and push to master. A tag vX.Y.Z also publishes a
+# GitHub release with the versioned jar and its SHA-256 checksum.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # The repo has no Gradle wrapper; use the same version as the Dockerfile.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Build and test
+        run: gradle build --no-daemon
+
+      - name: Package release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          jars=$(find build/libs -name '*.jar' ! -name '*-plain.jar')
+          [ "$(echo "$jars" | wc -l)" -eq 1 ] || { echo "Expected one jar, got: $jars"; exit 1; }
+          mkdir dist
+          cp "$jars" "dist/disc-golf-service-${GITHUB_REF_NAME#v}.jar"
+          (cd dist && sha256sum -- * > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME"
+          --generate-notes --verify-tag

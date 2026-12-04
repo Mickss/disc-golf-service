@@ -26,10 +26,15 @@ absorbed step by step after a working baseline. Backend target is Java 25, stayi
    schema comes from a prod snapshot (D9), test data from `02-seed.sql` (D10). Verified 2026-12-03: events in every
    status, admin login with admin UI (users, export/import, edit/delete, add). Not yet tested: sign-up and password
    reset (mail uses a placeholder key, so no real emails).
-3. `.devcontainer/` on top of the same compose file.
-4. Smoke tests (Testcontainers) for the existing endpoints.
-5. Simplify the backend incrementally (mail -> gateway -> auth).
-6. CI (GitHub Actions), cheap dev/test environment, DB backups, VPS upgrade and deployment.
+3. IN PROGRESS: CI and versioned releases (D12). Each repo builds and tests on PRs; a `vX.Y.Z` tag publishes a GitHub
+   release. First release v1.0.0 = current master/main (prod code + the export fix), deployed by hand by Tomasz.
+   Then: prod DB backup, the three Java apps under systemd (today they don't survive a reboot), a `deploy.sh` with
+   versioned release dirs and rollback, then the OS upgrade (Ubuntu 25.10 is EOL).
+4. `.devcontainer/` on top of the same compose file.
+5. Smoke tests (Testcontainers) for the existing endpoints.
+6. Simplify the backend incrementally (mail -> gateway -> auth).
+7. Later: automatic deployment (CD), new VPS. A public dev server is not needed for now (2026-12-04: the local
+   compose stack is enough).
 
 ## Ideas to discuss later
 - Production monitoring and log access (idea from Tomasz, 2026-12-03). Today, diagnosing prod means ssh to the VPS
@@ -77,3 +82,4 @@ absorbed step by step after a working baseline. Backend target is Java 25, stayi
   pre-built images in GHCR), C) native (documented, no guarantees).
 - Multi-arch images (macOS ARM colleagues). Optional: Codespaces as a zero-install fallback.
 - Open question: does the colleague use Windows? (decides make vs just)
+- Git: the assistant asks Tomasz before every commit and push (no silent commits). Changes go through draft PRs.
