@@ -1,0 +1,92 @@
+services:
+  mariadb:
+    image: mariadb:11.8
+    environment:
+      MARIADB_DATABASE: disc_golf
+      MARIADB_USER: dg_user
+      MARIADB_PASSWORD: ${DB_PASSWORD:-local-dev-only}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-local-dev-root-only}
+    volumes:
+      - mariadb-data:/var/lib/mysql
+      - ./docker/mariadb/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  disc-golf-service:
+    build:
+      context: ../disc-golf-service
+      dockerfile: Dockerfile
+    environment:
+      DB_HOST: mariadb
+      DB_NAME: disc_golf
+      DB_USER: dg_user
+      DB_PASSWORD: ${DB_PASSWORD:-local-dev-only}
+      AUTH_SERVICE_URL: http://axion-auth-service:24003/users/logged-in
+      EMAIL_SERVICE_URL: http://axion-mail-service:24004
+    depends_on:
+      mariadb:
+        condition: service_healthy
+
+  axion-auth-service:
+    build:
+      context: ../axion-auth-service
+      dockerfile: Dockerfile
+    environment:
+      DB_HOST: mariadb
+      DB_NAME: disc_golf
+      DB_USER: dg_user
+      DB_PASSWORD: ${DB_PASSWORD:-local-dev-only}
+      EMAIL_SERVICE_URL: http://axion-mail-service:24004/public
+      FRONTEND_URL: http://localhost:5173
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      axion-mail-service:
+        condition: service_started
+
+  axion-mail-service:
+    build:
+      context: ../axion-mail-service
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Brevo__ApiKey: ${BREVO_API_KEY:-local-development-placeholder}
+
+  axion-api-gateway:
+    build:
+      context: ../axion-api-gateway
+      dockerfile: Dockerfile
+    environment:
+      DISC_GOLF_SERVICE_HOST: disc-golf-service
+      AXION_AUTH_SERVICE_HOST: axion-auth-service
+      AXION_MAIL_SERVICE_HOST: axion-mail-service
+      DEV_UI_ORIGIN: http://127.0.0.1:5173
+    depends_on:
+      - disc-golf-service
+      - axion-auth-service
+      - axion-mail-service
+    ports:
+      - "127.0.0.1:24001:24001"
+
+  disc-golf-ui:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    environment:
+      # Must use the same host as the page (localhost vs 127.0.0.1): the auth cookie is SameSite=Lax by default,
+      # so a different host is cross-site and the browser drops the cookie. Override when opening the UI via 127.0.0.1.
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:24001}
+    volumes:
+      - ../disc-golf-ui:/app
+      - ui-node-modules:/app/node_modules
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - axion-api-gateway
+
+volumes:
+  mariadb-data:
+  ui-node-modules:

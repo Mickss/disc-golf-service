@@ -1,0 +1,79 @@
+# Disc Golf: project plan
+
+Decisions with their reasons are in [DECISIONS.md](DECISIONS.md). This file is the current plan and state.
+Security findings are not tracked here (public repo): they're kept privately until fixed.
+
+## Repos and layout
+All 5 repos are cloned side by side in one parent folder (e.g. `~/code/disc-golf/`):
+`axion-api-gateway`, `axion-auth-service`, `axion-mail-service`, `disc-golf-service` (main repo, see D4), `disc-golf-ui`.
+
+| Component | Stack | Port | Notes |
+|---|---|---|---|
+| axion-api-gateway | Java, Javalin 6.6.0, Maven (mvnw) | 24001 | Routes `/api/<service>/...`, session in `/api/current-session` |
+| axion-auth-service | Spring Boot 3.5.7, Maven (no wrapper) | 24003 | Uses the same DB (users) |
+| axion-mail-service | .NET 8, Brevo API | 24004 | `Brevo:ApiKey` from user secrets or env |
+| disc-golf-service | Spring Boot 3.4.4, Gradle Kotlin DSL (no wrapper, `gradle*` in .gitignore), Java 21 | 25001 | Owns the Flyway migrations for the whole DB |
+| disc-golf-ui | React 19, Vite, TypeScript | Vite dev | `.env.local` -> `VITE_API_URL=http://localhost:24001` |
+| DB | MariaDB | 3306 | Profiles: dev = shared remote test DB, prod = localhost on the VPS |
+
+## Target architecture
+One backend (events + auth + mail), React UI, MariaDB, reverse proxy (nginx/Caddy). The gateway and mail (.NET) get
+absorbed step by step after a working baseline. Backend target is Java 25, staying on Spring Boot for now (D3).
+
+## Next steps
+1. DONE: 5 repos cloned side by side.
+2. DONE: `compose.yaml` in disc-golf-service: MariaDB 11.8 + 4 services + UI (D5-D9). All 6 containers run. The local
+   schema comes from a prod snapshot (D9), test data from `02-seed.sql` (D10). Verified 2026-12-03: events in every
+   status, admin login with admin UI (users, export/import, edit/delete, add). Not yet tested: sign-up and password
+   reset (mail uses a placeholder key, so no real emails).
+3. `.devcontainer/` on top of the same compose file.
+4. Smoke tests (Testcontainers) for the existing endpoints.
+5. Simplify the backend incrementally (mail -> gateway -> auth).
+6. CI (GitHub Actions), cheap dev/test environment, DB backups, VPS upgrade and deployment.
+
+## Ideas to discuss later
+- Production monitoring and log access (idea from Tomasz, 2026-12-03). Today, diagnosing prod means ssh to the VPS
+  and reading logs by hand; the Excel export bug was seen on prod but was only diagnosed locally. Goal: browse and
+  search logs from all services in one place, plus metrics and alerts (errors, 5xx, service down). Candidate: Grafana
+  stack (Loki for logs, Prometheus for metrics via Spring Boot Actuator/Micrometer), self-hosted or Grafana Cloud free
+  tier. To decide: hosting vs VPS resources, retention, who gets access, no personal data or tokens in logs.
+  Fits after the backups/VPS upgrade step.
+- Remove the local schema snapshot (discussed 2026-12-04, postponed by Tomasz; the snapshot from D9 stays for now).
+  Plan: fix V01/V03 to match prod, back up prod's `flyway_schema_history`, run `flyway repair` on prod **before**
+  deploying the changed files, then drop `01-prod-schema.sql` so Flyway builds the local DB. The seed then also goes
+  through Flyway from a local-only location (`SPRING_FLYWAY_LOCATIONS=classpath:db/migration,filesystem:/seed` in
+  compose, not in the JAR). Keep Flyway (Liquibase brings nothing for a single MariaDB). Needs prod backups first.
+
+## Known issues (non-security)
+- The Flyway migrations V01-V06 don't reproduce prod (compared 2026-12-03 with `SHOW CREATE TABLE` and prod's
+  `flyway_schema_history`, MariaDB 11.8). The code matches prod; the migrations don't. Worked around locally (D9).
+  - `events.id` is `INT AUTO_INCREMENT` on prod (the code INSERTs without an id), but V01 creates `CHAR(36)`, so V04's
+    FK fails on an empty DB.
+  - `events` on prod has `tournamentDateStart/End` and no `tournamentDate`; V01 has only `tournamentDate`.
+  - `events.capacity` is `VARCHAR(255)` on prod, V03 says `INT` (a no-op on prod because of `IF NOT EXISTS`).
+  - `users`, `user_event` and `password_reset_tokens` match V02, V04 and V06. Prod also has `events_backup` (manual, unused
+    by code), intentionally left out of the local snapshot.
+  - Prod's history has V01-V06 with the same checksums as the files (V01 -1221001781, V02 -842185533, V03 87479395,
+    V04 -1400793877, V05 483853263, V06 2097262826), so editing them breaks prod's Flyway validation.
+  - `user_event.active` doesn't exist anywhere; the only code using it (`deactivateUserEvents`) is never called.
+  - Flyway (Spring Boot 3.4.4) warns that MariaDB 11.8 is newer than it has been tested with (max 11.2). Works.
+- `axion-auth-service` also needs `EMAIL_SERVICE_URL` and `FRONTEND_URL`; compose supplies local values.
+- Fixed for compose (D8): hard-coded `localhost` hosts between services (incl. the gateway's session check in
+  `UserSession`) and the wrong auth port (25003 -> 24003).
+- The login cookie has no explicit `SameSite` (browser default `Lax`), so the UI and API must use the same host name
+  (`localhost` vs `127.0.0.1` counts as cross-site). Compose takes `VITE_API_URL` to match; see README.
+- `EventReminderScheduler` ignores `events.reminder_enabled`: it sends whenever `reminder_datetime` has passed.
+- Fixed 2026-12-03: export to Excel failed (NPE) for any event without `capacity`; prod had the same bug (confirmed by
+  Tomasz, export failures seen on prod). Covered by `DiscGolfDataServiceTest`.
+- The UI sends Google Analytics (prod property) from local dev too, mixing local traffic into prod statistics.
+- No tests: 1 test in disc-golf-service, 0 in auth, gateway and mail.
+
+## Ways of working (onboarding)
+- Machine: the same generic setup for every project (WSL2 + Ubuntu + Docker Engine + git + gh + VS Code with the WSL and Dev
+  Containers extensions). Rebuildable in ~30-40 min.
+- Repo: everything project-specific: `.devcontainer/`, `compose.yaml`, Dockerfiles, `.env.example` (no secrets),
+  Makefile (or just), README, CI, DB migrations, backup scripts.
+- A) Dev Container (Tomasz and the programming colleague), B) plain `docker compose up` (non-technical tester; later
+  pre-built images in GHCR), C) native (documented, no guarantees).
+- Multi-arch images (macOS ARM colleagues). Optional: Codespaces as a zero-install fallback.
+- Open question: does the colleague use Windows? (decides make vs just)

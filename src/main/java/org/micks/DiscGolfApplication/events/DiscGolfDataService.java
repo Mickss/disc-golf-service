@@ -61,7 +61,10 @@ public class DiscGolfDataService {
                 linkCell.setCellStyle(style);
 
                 row.createCell(9).setCellValue(event.getTournamentDirector());
-                row.createCell(10).setCellValue(event.getCapacity());
+                // No cell for an empty capacity: import reads a missing cell as null, but a blank cell as 0.
+                if (event.getCapacity() != null) {
+                    row.createCell(10).setCellValue(event.getCapacity());
+                }
                 String reminderStr = event.getReminderDatetime() != null ? datetimeFormatter.format(event.getReminderDatetime()) : "";
                 row.createCell(11).setCellValue(reminderStr);
 
