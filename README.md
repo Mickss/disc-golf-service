@@ -15,6 +15,9 @@ Ui is build with React application: https://github.com/Mickss/disc-golf-ui
    
 ## Run the full local stack
 
+Requires Docker with Docker Compose. First time on Windows (WSL or Docker
+Desktop)? See [docs/SETUP-WSL.md](docs/SETUP-WSL.md).
+
 Clone all five repositories side by side:
 
 ```text

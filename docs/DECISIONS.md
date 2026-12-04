@@ -96,3 +96,13 @@ Format: **Decision**, **Why**, **Consequences / follow-ups**.
 - **Consequences:** Test data changes go into `02-seed.sql`, never into migrations. The script only reaches the
   compose `mariadb` container, with that container's own credentials. Future Testcontainers tests can reuse the file.
   The local passwords are public by design and must never be used anywhere else.
+
+## 2026-12-04 D11: Windows setup guide lives in the repo (WSL first, Docker Desktop as an option)
+- **Context:** New contributors on Windows may never have used WSL. The README assumed Docker was already installed.
+- **Decision:** `docs/SETUP-WSL.md` describes the first-time setup: Option A WSL2 + Docker Engine (the standard, D1)
+  and Option B Docker Desktop (for just running the app). The README links to it; personal machine tweaks (passwordless
+  sudo, hardened `wsl.conf`) stay out of it. `.gitattributes` forces LF for `*.sh` so scripts work from Windows clones.
+- **Why:** Versioned with the code, so it's updated in the same PR when the setup changes; the README stays short and
+  OS-agnostic. Docker Desktop is the quickest path for someone who only wants to click around.
+- **Consequences:** Changes to ports, accounts or the run commands must update the guide too. Once the Dev Container
+  exists, the guide gets a section for it.
