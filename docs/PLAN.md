@@ -38,6 +38,11 @@ absorbed step by step after a working baseline. Backend target is Java 25, stayi
   stack (Loki for logs, Prometheus for metrics via Spring Boot Actuator/Micrometer), self-hosted or Grafana Cloud free
   tier. To decide: hosting vs VPS resources, retention, who gets access, no personal data or tokens in logs.
   Fits after the backups/VPS upgrade step.
+- Remove the local schema snapshot (discussed 2026-12-04, postponed by Tomasz; the snapshot from D9 stays for now).
+  Plan: fix V01/V03 to match prod, back up prod's `flyway_schema_history`, run `flyway repair` on prod **before**
+  deploying the changed files, then drop `01-prod-schema.sql` so Flyway builds the local DB. The seed then also goes
+  through Flyway from a local-only location (`SPRING_FLYWAY_LOCATIONS=classpath:db/migration,filesystem:/seed` in
+  compose, not in the JAR). Keep Flyway (Liquibase brings nothing for a single MariaDB). Needs prod backups first.
 
 ## Known issues (non-security)
 - The Flyway migrations V01-V06 don't reproduce prod (compared 2026-12-03 with `SHOW CREATE TABLE` and prod's
