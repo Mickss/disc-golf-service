@@ -12,7 +12,7 @@ All 5 repos are cloned side by side in one parent folder (e.g. `~/code/disc-golf
 | axion-api-gateway | Java, Javalin 6.6.0, Maven (mvnw) | 24001 | Routes `/api/<service>/...`, session in `/api/current-session` |
 | axion-auth-service | Spring Boot 3.5.7, Maven (no wrapper) | 24003 | Uses the same DB (users) |
 | axion-mail-service | .NET 8, Brevo API | 24004 | `Brevo:ApiKey` from user secrets or env |
-| disc-golf-service | Spring Boot 3.4.4, Gradle Kotlin DSL (no wrapper, `gradle*` in .gitignore), Java 21 | 25001 | Owns the Flyway migrations for the whole DB |
+| disc-golf-service | Spring Boot 3.5.16, Gradle Kotlin DSL (no wrapper, `gradle*` in .gitignore), Java 21 | 25001 | Owns the Flyway migrations for the whole DB |
 | disc-golf-ui | React 19, Vite, TypeScript | Vite dev | `.env.local` -> `VITE_API_URL=http://localhost:24001` |
 | DB | MariaDB | 3306 | Profiles: dev = shared remote test DB, prod = localhost on the VPS |
 

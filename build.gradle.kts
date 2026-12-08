@@ -1,9 +1,9 @@
 plugins {
-    kotlin("jvm") version "2.1.20"
-    kotlin("plugin.spring") version "2.1.20"
-    id("org.springframework.boot") version "3.4.4"
+    kotlin("jvm") version "2.3.21"
+    kotlin("plugin.spring") version "2.3.21"
+    id("org.springframework.boot") version "3.5.16"
     id("io.spring.dependency-management") version "1.1.7"
-    id("io.freefair.lombok") version "8.4"
+    id("io.freefair.lombok") version "8.14.4"
 }
 
 group = "org.micks"
@@ -25,11 +25,10 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.mariadb.jdbc:mariadb-java-client:3.5.1")
-    implementation("org.apache.poi:poi:5.5.1")
-    implementation("org.apache.poi:poi-ooxml:5.5.1")
-    implementation("com.opencsv:opencsv:5.12.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("org.mariadb.jdbc:mariadb-java-client:3.5.11")
+    implementation("org.apache.poi:poi:6.0.0")
+    implementation("org.apache.poi:poi-ooxml:6.0.0")
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-mysql")
     compileOnly("org.projectlombok:lombok")
