@@ -26,15 +26,35 @@ absorbed step by step after a working baseline. Backend target is Java 25, stayi
    schema comes from a prod snapshot (D9), test data from `02-seed.sql` (D10). Verified 2026-12-03: events in every
    status, admin login with admin UI (users, export/import, edit/delete, add). Not yet tested: sign-up and password
    reset (mail uses a placeholder key, so no real emails).
-3. IN PROGRESS: CI and versioned releases (D12). Each repo builds and tests on PRs; a `vX.Y.Z` tag publishes a GitHub
-   release. First release v1.0.0 = current master/main (prod code + the export fix), deployed by hand by Tomasz.
-   Then: prod DB backup, the three Java apps under systemd (today they don't survive a reboot), a `deploy.sh` with
-   versioned release dirs and rollback, then the OS upgrade (Ubuntu 25.10 is EOL).
-4. `.devcontainer/` on top of the same compose file.
-5. Smoke tests (Testcontainers) for the existing endpoints.
-6. Simplify the backend incrementally (mail -> gateway -> auth).
-7. Later: automatic deployment (CD), new VPS. A public dev server is not needed for now (2026-12-04: the local
-   compose stack is enough).
+3. DONE: CI and versioned releases (D12). Each repo builds and tests on PRs; a `vX.Y.Z` tag publishes a GitHub
+   release. v1.0.0 (= prod code + the export fix) runs on prod since 2026-12-08.
+4. DONE: deployment with `deploy.sh` from [Axion-scripts](https://github.com/Mickss/Axion-scripts) (D13). All apps
+   run as systemd services (they survive a reboot), secrets are in root-only env files, one command deploys a
+   release with a health check and automatic rollback. Migrated and DB password rotated on 2026-12-08.
+5. NEXT: zero-downtime deployment. Today a deploy restarts the service: the gateway is down ~15 s, auth and
+   disc-golf-service ~30-60 s, the UI ~0 s. Sketch (to decide):
+   - Blue/green per service on the same VPS: start the new version on a second port, wait until it's ready, switch
+     traffic (nginx upstream in front of the gateway; for the services behind the gateway, an internal upstream or
+     a gateway config the switch can change), then stop the old one after in-flight requests finish.
+   - Needed in the apps: a readiness endpoint (Spring Boot Actuator health), graceful shutdown
+     (`server.shutdown=graceful`), no in-memory sessions (check the gateway's session handling), schedulers that
+     don't run twice while both versions are up (`EventReminderScheduler` would send duplicate emails), and DB
+     migrations that the old version tolerates (expand, then contract in a later release).
+   - Enough RAM for two JVMs during the switch (the VPS has 7.6 GB).
+6. NEXT: deploy from a UI, without ssh. Options (to decide):
+   - A) GitHub Actions `workflow_dispatch` in Axion-scripts: pick the app and version in the GitHub web/mobile UI,
+     a required approval (GitHub environment), then the job runs `deploy.sh` over ssh with a key that
+     `authorized_keys` restricts to `deploy.sh` only. Needs the VPS owner's consent for CI access.
+   - B) Pull-based: a systemd timer on the VPS reads the desired versions from a file in a repo and runs `deploy.sh`;
+     "deploying" means merging a PR that changes the file. No inbound access from CI.
+   - C) A self-hosted panel (Coolify, Dokploy, CapRover): a full UI, but needs Docker and changes how apps run.
+   - Not an option: a deploy button inside the Disc Golf app itself (the app would get rights to replace itself).
+7. Prod operations: automatic DB backups with rotation, OS upgrade (Ubuntu 25.10 is EOL), delete the migration
+   backups after a stable week.
+8. `.devcontainer/` on top of the same compose file.
+9. Smoke tests (Testcontainers) for the existing endpoints.
+10. Simplify the backend incrementally (mail -> gateway -> auth).
+11. Later: new VPS. A public dev server is not needed for now (2026-12-04: the local compose stack is enough).
 
 ## Ideas to discuss later
 - Production monitoring and log access (idea from Tomasz, 2026-12-03). Today, diagnosing prod means ssh to the VPS
@@ -42,7 +62,7 @@ absorbed step by step after a working baseline. Backend target is Java 25, stayi
   search logs from all services in one place, plus metrics and alerts (errors, 5xx, service down). Candidate: Grafana
   stack (Loki for logs, Prometheus for metrics via Spring Boot Actuator/Micrometer), self-hosted or Grafana Cloud free
   tier. To decide: hosting vs VPS resources, retention, who gets access, no personal data or tokens in logs.
-  Fits after the backups/VPS upgrade step.
+  Fits after the prod operations step (7).
 - Remove the local schema snapshot (discussed 2026-12-04, postponed by Tomasz; the snapshot from D9 stays for now).
   Plan: fix V01/V03 to match prod, back up prod's `flyway_schema_history`, run `flyway repair` on prod **before**
   deploying the changed files, then drop `01-prod-schema.sql` so Flyway builds the local DB. The seed then also goes
