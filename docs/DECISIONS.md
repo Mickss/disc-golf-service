@@ -121,3 +121,19 @@ Format: **Decision**, **Why**, **Consequences / follow-ups**.
 - **Consequences:** A tag must point at a commit that already contains the workflow. The jar's internal version is
   still `0.0.1-SNAPSHOT`; only the release file name carries the version. JDK 21 in CI matches the server. The
   gateway's older `maven-publish.yml` (snapshot to GitHub Packages) is left as is.
+
+## 2026-12-08 D13: Deploy with `deploy.sh` and systemd; secrets in root-only env files
+- **Context:** After D12 releases were still installed by hand: Java apps started with `nohup` (gone after a reboot),
+  the DB password typed on the command line (kept in shell history), the mail API key in a world-readable unit file,
+  and two conflicting mail units. The first manual deploy of v1.0.0 took long and was error-prone.
+- **Decision:** `deploy/deploy.sh` in the separate [Axion-scripts](https://github.com/Mickss/Axion-scripts) repo
+  deploys one app at a time: `deploy <app> <version>` downloads the GitHub release, checks `SHA256SUMS`, switches a
+  `current/<app>` symlink to `releases/<app>-<version>/`, restarts the systemd service, checks that it listens on
+  its port and stays up, and rolls back to the previous version on failure. Every app runs as a systemd unit
+  rendered from a template in that repo. Secrets live only in `/etc/disc-golf/*.env` (root, 600), read through
+  `EnvironmentFile`. Every deploy is logged to `deploy-history.log`. Tomasz runs the script over ssh.
+- **Why:** One repeatable command with a rollback, no secrets in git, unit files, process arguments or shell history,
+  and apps that start after a reboot. Bash and systemd are already on the VPS; nothing new to install or run.
+- **Consequences:** A deploy still means a short downtime per service (restart in place); zero-downtime and
+  deploying from a UI are the next steps in PLAN.md. Rollback needs a previous version on the server, so it works
+  from the second deploy of each app. Changes to unit templates need `install-unit` on the server.
