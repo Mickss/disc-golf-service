@@ -98,3 +98,14 @@ To discard the local database and start fresh, run `docker compose down -v`.
 
 The compose stack is the runtime baseline. The Dev Container will be added on
 top of it in a later step.
+
+## Metrics
+
+Spring Boot Actuator serves `/actuator/health` and `/actuator/prometheus` (JVM, HTTP
+requests, connection pool) on a separate management port `25081`, bound to
+`127.0.0.1`. It is not reachable through the app port `25001` or the API gateway.
+On the VPS the monitoring agent scrapes it locally:
+
+```sh
+curl -s localhost:25081/actuator/prometheus
+```
