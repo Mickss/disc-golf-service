@@ -41,6 +41,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-local-dev-only}
       EMAIL_SERVICE_URL: http://axion-mail-service:24004/public
       FRONTEND_URL: http://localhost:5173
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     depends_on:
       mariadb:
         condition: service_healthy
@@ -79,6 +80,7 @@ services:
       # Must use the same host as the page (localhost vs 127.0.0.1): the auth cookie is SameSite=Lax by default,
       # so a different host is cross-site and the browser drops the cookie. Override when opening the UI via 127.0.0.1.
       VITE_API_URL: ${VITE_API_URL:-http://localhost:24001}
+      VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-${GOOGLE_CLIENT_ID:-}}
     volumes:
       - ../disc-golf-ui:/app
       - ui-node-modules:/app/node_modules
