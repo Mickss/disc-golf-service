@@ -49,12 +49,25 @@ absorbed step by step after a working baseline. Backend target is Java 25, stayi
      "deploying" means merging a PR that changes the file. No inbound access from CI.
    - C) A self-hosted panel (Coolify, Dokploy, CapRover): a full UI, but needs Docker and changes how apps run.
    - Not an option: a deploy button inside the Disc Golf app itself (the app would get rights to replace itself).
-7. Prod operations: automatic DB backups with rotation, OS upgrade (Ubuntu 25.10 is EOL), delete the migration
-   backups after a stable week.
+7. Prod operations: OS upgrade (Ubuntu 25.10 is EOL), delete the migration backups after a stable week, and DB backups:
+   - DONE (2026-12-21): manual `deploy.sh backup-db` in Axion-scripts (`mariadb-dump --single-transaction`,
+     completeness check, rotation, `deploy.sh backups` to list). Used before the V07 deploy on prod.
+   - NEXT: run `backup-db` automatically (systemd timer, e.g. daily) and copy the backups off the VPS (today they
+     sit on the same server as the database, so they don't survive losing the VPS).
+   - NEXT: test restores regularly (e.g. monthly and after changing the backup script): restore the newest prod
+     backup into a throwaway MariaDB (a local container, not prod), check that it loads without errors, that Flyway
+     validates it, and that row counts of the main tables match prod; record the date and result. Automate it
+     later (a `restore-test` command or a scheduled job) and alert when the newest backup is too old or the test
+     fails. A backup that was never restored is not known to work.
 8. `.devcontainer/` on top of the same compose file.
 9. Smoke tests (Testcontainers) for the existing endpoints.
 10. Simplify the backend incrementally (mail -> gateway -> auth).
-11. Later: new VPS. A public dev server is not needed for now (2026-12-04: the local compose stack is enough).
+11. DONE (2026-12-10): cheap test VPS (1 vCPU, 1 GB RAM, 10 GB SSD, IPv6-only + Cloudflare Quick Tunnel) running the
+    full current stack via `deploy.sh` with low-RAM JVM/.NET/MariaDB overrides, nginx `/api/` proxy, and local seed
+    data (`01-prod-schema.sql` + `02-seed.sql`). Follow-up: make the `disc-golf-ui` release zip environment-agnostic
+    (switch `.env.prod` to relative `/api` once prod's nginx `/api/` proxy is verified, or load the API URL at runtime)
+    so test/staging deploys don't need a post-deploy `sed` rewrite of `https://app.disc-golf.pl/api` in `assets/*.js`.
+12. Later: new production VPS when outgrowing or moving off the current shared VPS.
 
 ## Ideas to discuss later
 - Production monitoring and log access (idea from Tomasz, 2026-12-03). Today, diagnosing prod means ssh to the VPS
@@ -90,6 +103,10 @@ absorbed step by step after a working baseline. Backend target is Java 25, stayi
 - `EventReminderScheduler` ignores `events.reminder_enabled`: it sends whenever `reminder_datetime` has passed.
 - Fixed 2026-12-03: export to Excel failed (NPE) for any event without `capacity`; prod had the same bug (confirmed by
   Tomasz, export failures seen on prod). Covered by `DiscGolfDataServiceTest`.
+- The `disc-golf-ui` release zip (`npm run build:prod`) bakes `VITE_API_URL=https://app.disc-golf.pl` (`.env.prod`)
+  into `assets/*.js` at build time. Deploying that zip to a test/staging server makes the UI call the production API
+  unless `https://app.disc-golf.pl/api` is replaced with `/api` in the deployed `assets/*.js` after every UI deploy
+  (with nginx proxying `/api/` -> `127.0.0.1:24001/api/`).
 - The UI sends Google Analytics (prod property) from local dev too, mixing local traffic into prod statistics.
 - No tests: 1 test in disc-golf-service, 0 in auth, gateway and mail.
 
